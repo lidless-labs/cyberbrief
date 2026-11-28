@@ -12,6 +12,8 @@ import threading
 from pathlib import Path
 from typing import Optional
 
+from pydantic import Field
+
 from models import AttackTechnique, Evidence
 
 # ─── Load local dataset ──────────────────────────────────────────────────────
@@ -20,6 +22,32 @@ _DATA_PATH = Path(__file__).parent / "enterprise_attack.json"
 _TECHNIQUE_DB: list[dict] = []
 _ATTACK_VERSION: Optional[str] = None
 _DB_LOCK = threading.Lock()
+
+
+class MappedAttackTechnique(AttackTechnique):
+    """Dataset-backed technique that preserves all ATT&CK tactic placements."""
+
+    tactics: list[str] = Field(default_factory=list)
+
+
+_AMBIGUOUS_TECHNIQUE_NAMES = frozenset(
+    {
+        "account",
+        "accounts",
+        "at",
+        "cloud services",
+        "credentials",
+        "domains",
+        "malware",
+        "proxy",
+        "server",
+        "services",
+        "social media",
+        "social media accounts",
+        "tool",
+        "trap",
+    }
+)
 
 
 def _load_db() -> list[dict]:
@@ -42,6 +70,14 @@ def get_attack_version() -> Optional[str]:
     """Return the ATT&CK release associated with the local dataset, if present."""
     _load_db()
     return _ATTACK_VERSION
+
+
+def get_technique_tactics(technique_id: str) -> list[str]:
+    """Return all dataset tactic placements for a technique ID."""
+    for entry in _load_db():
+        if entry["techniqueId"].upper() == technique_id.strip().upper():
+            return list(entry.get("tactics") or [entry.get("tactic", "")])
+    return []
 
 
 # ─── T-code regex ─────────────────────────────────────────────────────────────
@@ -113,9 +149,7 @@ def map_techniques_from_text(text: str) -> list[AttackTechnique]:
         tactics = entry.get("tactics", [entry.get("tactic", "")])
         if any(tactic in {"Reconnaissance", "Resource Development"} for tactic in tactics):
             continue
-        # Three-word names avoid ambiguous ordinary phrases such as "cloud
-        # services"; boundaries also prevent matching "server" in "servers".
-        if len(name_lower) >= 6 and len(name.split()) >= 3:
+        if name_lower not in _AMBIGUOUS_TECHNIQUE_NAMES:
             name_pattern = re.compile(rf"\b{re.escape(name_lower)}\b", re.IGNORECASE)
             if name_pattern.search(text_lower):
                 found[tid] = _entry_to_technique(entry)
@@ -166,11 +200,16 @@ def enrich_attack_mapping(
                     if len(evidence) >= 3:
                         break
 
+        tactics = list(getattr(tech, "tactics", None) or get_technique_tactics(tid))
+        if tech.tactic in tactics:
+            tactics.remove(tech.tactic)
+        tactics.insert(0, tech.tactic)
         enriched.append(
-            AttackTechnique(
+            MappedAttackTechnique(
                 techniqueId=tech.technique_id,
                 name=tech.name,
                 tactic=tech.tactic,
+                tactics=tactics,
                 description=tech.description,
                 evidence=evidence,
             )
@@ -182,12 +221,14 @@ def enrich_attack_mapping(
 # ─── Helpers ──────────────────────────────────────────────────────────────────
 
 
-def _entry_to_technique(entry: dict) -> AttackTechnique:
+def _entry_to_technique(entry: dict) -> MappedAttackTechnique:
     """Convert a raw JSON entry to an AttackTechnique model."""
-    return AttackTechnique(
+    tactics = list(entry.get("tactics") or [entry["tactic"]])
+    return MappedAttackTechnique(
         techniqueId=entry["techniqueId"],
         name=entry["name"],
-        tactic=entry["tactic"],
+        tactic=tactics[0],
+        tactics=tactics,
         description=entry.get("description", ""),
         evidence=[],
     )

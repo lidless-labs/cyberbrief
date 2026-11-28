@@ -5,6 +5,7 @@ import re
 import attack.mapper as mapper
 from attack.mapper import get_attack_version, lookup_technique, map_techniques_from_text
 from attack.navigator import generate_navigator_layer
+from models import AttackTechnique
 
 
 def test_lookup_finds_subtechnique_from_full_dataset() -> None:
@@ -46,19 +47,20 @@ def test_name_matching_uses_word_boundaries_and_avoids_bare_nouns() -> None:
     assert map_techniques_from_text(text) == []
 
 
-def test_name_matching_pins_six_character_floor(monkeypatch) -> None:
-    monkeypatch.setattr(
-        mapper,
-        "_TECHNIQUE_DB",
-        [
-            {"techniqueId": "T1111", "name": "A BC D", "tactic": "Execution"},
-            {"techniqueId": "T2222", "name": "A B C", "tactic": "Execution"},
-        ],
+def test_name_matching_maps_one_and_multiword_names() -> None:
+    text = (
+        "The operator used PowerShell and Phishing, sent a Spearphishing Attachment, "
+        "leveraged Valid Accounts, and performed Process Injection."
     )
+    technique_ids = {
+        technique.technique_id for technique in map_techniques_from_text(text)
+    }
 
-    matches = map_techniques_from_text("A BC D A B C")
+    assert {"T1059.001", "T1566", "T1566.001", "T1078", "T1055"} <= technique_ids
 
-    assert [technique.technique_id for technique in matches] == ["T1111"]
+
+def test_name_matching_uses_word_boundaries() -> None:
+    assert map_techniques_from_text("PowerShells were found on the system.") == []
 
 
 def test_name_matching_skips_reconnaissance_and_resource_development() -> None:
@@ -82,3 +84,29 @@ def test_navigator_omits_missing_attack_version(monkeypatch) -> None:
     layer = generate_navigator_layer([], "version test")
 
     assert "attack" not in layer["versions"]
+
+
+def test_lookup_and_navigator_preserve_all_tactic_placements() -> None:
+    for technique_id in ("T1078", "T1053"):
+        mapped = lookup_technique(technique_id)[0]
+        assert len(mapped.tactics) > 1
+        assert mapped.tactic == mapped.tactics[0]
+
+        # The current Navigator request schema is the base model, so the layer
+        # generator must recover all placements from the versioned dataset.
+        request_technique = AttackTechnique(
+            techniqueId=mapped.technique_id,
+            name=mapped.name,
+            tactic=mapped.tactic,
+            description=mapped.description,
+        )
+        layer = generate_navigator_layer([request_technique], "tactic coverage")
+        entries = [
+            item for item in layer["techniques"]
+            if item["techniqueID"] == technique_id
+        ]
+
+        assert [item["tactic"] for item in entries] == [
+            tactic.strip().lower().replace(" ", "-").replace("&", "and")
+            for tactic in mapped.tactics
+        ]

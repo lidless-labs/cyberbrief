@@ -18,11 +18,16 @@ SOURCE_URL = (
 )
 OUTPUT_PATH = Path(__file__).resolve().parents[1] / "backend/attack/enterprise_attack.json"
 MIN_TECHNIQUES = 600
+_SENTENCE_END_RE = re.compile(r"[.!?](?=\s|$)")
+_ABBREVIATION_END_RE = re.compile(
+    r"(?:\be\.g|\bi\.e|\betc|\bvs|\bcf|\bmr|\bmrs|\bms|\bdr|\bprof)\.$",
+    re.IGNORECASE,
+)
 
 
 def _clean_description(description: str, limit: int = 400) -> str:
     """Normalize citations and links, then stop at a complete sentence or word."""
-    first_paragraph = description.split("\n\n", 1)[0]
+    first_paragraph = re.split(r"\r?\n\r?\n", description, maxsplit=1)[0]
     first_paragraph = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", first_paragraph)
     first_paragraph = re.sub(r"\(Citation:[^)]*\)", "", first_paragraph)
     text = re.sub(r"\s+", " ", first_paragraph).strip()
@@ -30,12 +35,23 @@ def _clean_description(description: str, limit: int = 400) -> str:
         return text
 
     prefix = text[:limit]
-    sentence_ends = list(re.finditer(r"[.!?](?=\s|$)", prefix))
+    sentence_ends = [
+        match
+        for match in _SENTENCE_END_RE.finditer(prefix)
+        if not _ABBREVIATION_END_RE.search(prefix[: match.end()])
+    ]
     if sentence_ends:
         return prefix[: sentence_ends[-1].end()].rstrip()
 
     word_end = prefix.rfind(" ")
-    return prefix[:word_end].rstrip() if word_end >= 0 else prefix
+    truncated = prefix[:word_end].rstrip() if word_end >= 0 else prefix
+    abbreviation = _ABBREVIATION_END_RE.search(truncated)
+    if abbreviation:
+        start = abbreviation.start()
+        if start > 0 and truncated[start - 1] == "(":
+            start -= 1
+        return truncated[:start].rstrip()
+    return truncated
 
 
 def build_dataset(objects: list[dict], *, min_techniques: int = MIN_TECHNIQUES) -> dict:

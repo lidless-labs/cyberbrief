@@ -1141,7 +1141,7 @@
         "Collection",
         "Credential Access"
       ],
-      "description": "Adversaries may use methods of capturing user input to obtain credentials or collect information. During normal system usage, users often provide credentials to various different locations, such as login pages/portals or system dialog boxes. Input capture mechanisms may be transparent to the user (e.g.",
+      "description": "Adversaries may use methods of capturing user input to obtain credentials or collect information. During normal system usage, users often provide credentials to various different locations, such as login pages/portals or system dialog boxes.",
       "url": "https://attack.mitre.org/techniques/T1056"
     },
     {
@@ -1950,7 +1950,7 @@
       "tactics": [
         "Command and Control"
       ],
-      "description": "Adversaries may transfer tools or other files from an external system into a compromised environment. Tools or files may be copied from an external adversary-controlled system to the victim network through the command and control channel or through alternate protocols such as ftp. Once present, adversaries may also transfer/spread tools between victim devices within a compromised environment (i.e.",
+      "description": "Adversaries may transfer tools or other files from an external system into a compromised environment. Tools or files may be copied from an external adversary-controlled system to the victim network through the command and control channel or through alternate protocols such as ftp.",
       "url": "https://attack.mitre.org/techniques/T1105"
     },
     {
@@ -2574,7 +2574,7 @@
       "tactics": [
         "Initial Access"
       ],
-      "description": "Adversaries may physically introduce computer accessories, networking hardware, or other computing devices into a system or network that can be used as a vector to gain access. Rather than just connecting and distributing payloads via removable storage (i.e.",
+      "description": "Adversaries may physically introduce computer accessories, networking hardware, or other computing devices into a system or network that can be used as a vector to gain access.",
       "url": "https://attack.mitre.org/techniques/T1200"
     },
     {
@@ -3547,7 +3547,7 @@
       "tactics": [
         "Discovery"
       ],
-      "description": "An adversary may attempt to enumerate the cloud services running on a system after gaining access. These methods can differ from platform-as-a-service (PaaS), to infrastructure-as-a-service (IaaS), or software-as-a-service (SaaS). Many services exist throughout the various cloud providers and can include Continuous Integration and Continuous Delivery (CI/CD), Lambda Functions, Entra ID, etc.",
+      "description": "An adversary may attempt to enumerate the cloud services running on a system after gaining access. These methods can differ from platform-as-a-service (PaaS), to infrastructure-as-a-service (IaaS), or software-as-a-service (SaaS).",
       "url": "https://attack.mitre.org/techniques/T1526"
     },
     {
@@ -4634,7 +4634,7 @@
         "Credential Access",
         "Collection"
       ],
-      "description": "Adversaries may attempt to position themselves between two or more networked devices using an adversary-in-the-middle (AiTM) technique to support follow-on behaviors such as Network Sniffing, Transmitted Data Manipulation, or replay attacks (Exploitation for Credential Access). By abusing features of common networking protocols that can determine the flow of network traffic (e.g.",
+      "description": "Adversaries may attempt to position themselves between two or more networked devices using an adversary-in-the-middle (AiTM) technique to support follow-on behaviors such as Network Sniffing, Transmitted Data Manipulation, or replay attacks (Exploitation for Credential Access).",
       "url": "https://attack.mitre.org/techniques/T1557"
     },
     {
@@ -5681,7 +5681,7 @@
       "tactics": [
         "Resource Development"
       ],
-      "description": "Adversaries may compromise access to third-party web services that can be used during targeting. A variety of popular websites exist for legitimate users to register for web-based services, such as GitHub, Twitter, Dropbox, Google, SendGrid, etc.",
+      "description": "Adversaries may compromise access to third-party web services that can be used during targeting.",
       "url": "https://attack.mitre.org/techniques/T1584/006"
     },
     {
@@ -6591,7 +6591,7 @@
       "tactics": [
         "Execution"
       ],
-      "description": "Adversaries may deploy a container into an environment to facilitate execution or evade defenses. In some cases, adversaries may deploy a new container to execute processes associated with a particular image or deployment, such as processes that execute or download malware. In others, an adversary may deploy a new container configured without network rules, user limitations, etc.",
+      "description": "Adversaries may deploy a container into an environment to facilitate execution or evade defenses. In some cases, adversaries may deploy a new container to execute processes associated with a particular image or deployment, such as processes that execute or download malware.",
       "url": "https://attack.mitre.org/techniques/T1610"
     },
     {
@@ -6661,7 +6661,7 @@
       "tactics": [
         "Discovery"
       ],
-      "description": "Adversaries may enumerate objects in cloud storage infrastructure. Adversaries may use this information during automated discovery to shape follow-on behaviors, including requesting all or specific objects from cloud storage. Similar to File and Directory Discovery on a local host, after identifying available storage services (i.e.",
+      "description": "Adversaries may enumerate objects in cloud storage infrastructure. Adversaries may use this information during automated discovery to shape follow-on behaviors, including requesting all or specific objects from cloud storage.",
       "url": "https://attack.mitre.org/techniques/T1619"
     },
     {
@@ -6752,7 +6752,7 @@
       "tactics": [
         "Discovery"
       ],
-      "description": "Adversaries may attempt to enumerate local device drivers on a victim host. Information about device drivers may highlight various insights that shape follow-on behaviors, such as the function/purpose of the host, present security tools (i.e.",
+      "description": "Adversaries may attempt to enumerate local device drivers on a victim host.",
       "url": "https://attack.mitre.org/techniques/T1652"
     },
     {

@@ -58,6 +58,32 @@ def stix_objects() -> list[dict]:
     ]
 
 
+@pytest.fixture
+def abbreviation_stix_objects(stix_objects) -> list[dict]:
+    objects = list(stix_objects[:2])
+    for technique_id, name, abbreviation in (
+        ("T1056", "Input Capture", "e.g."),
+        ("T1105", "Ingress Tool Transfer", "i.e."),
+    ):
+        objects.append(
+            {
+                "type": "attack-pattern",
+                "name": name,
+                "x_mitre_domains": ["enterprise-attack"],
+                "kill_chain_phases": [
+                    {"kill_chain_name": "mitre-attack", "phase_name": "execution"}
+                ],
+                "description": f"{technique_id} description. "
+                + ("A detailed explanation of the technique and its implementation. " * 5)
+                + f"( {abbreviation} an illustrative example that continues beyond the cap.",
+                "external_references": [
+                    {"source_name": "mitre-attack", "external_id": technique_id}
+                ],
+            }
+        )
+    return objects
+
+
 def test_build_dataset_filters_revoked_and_deprecated_and_extracts_version(stix_objects) -> None:
     dataset = build_dataset(stix_objects, min_techniques=1)
 
@@ -82,6 +108,18 @@ def test_description_cap_ends_at_word_boundary() -> None:
     assert len(description) < 400
     assert not description.endswith(" ")
     assert description.split()[-1] == "word"
+
+
+def test_build_dataset_does_not_end_description_in_common_abbreviation(
+    abbreviation_stix_objects,
+) -> None:
+    dataset = build_dataset(abbreviation_stix_objects, min_techniques=2)
+
+    assert [entry["techniqueId"] for entry in dataset["techniques"]] == ["T1056", "T1105"]
+    for entry in dataset["techniques"]:
+        description = entry["description"]
+        assert len(description) <= 400
+        assert not description.endswith(("e.g.", "i.e.", "( e.g.", "( i.e."))
 
 
 def test_build_dataset_refuses_small_result(stix_objects) -> None:
