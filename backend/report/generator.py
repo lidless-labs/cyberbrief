@@ -17,6 +17,7 @@ from models import (
     ConfidenceAssessment,
     ConfidenceLevel,
     IOC,
+    IOCType,
     Report,
     ReportSection,
     ReportSource,
@@ -36,6 +37,21 @@ from report.ioc_extractor import extract_iocs
 from attack.mapper import map_techniques_from_text, lookup_technique, enrich_attack_mapping
 
 logger = logging.getLogger(__name__)
+
+
+def _merge_iocs(iocs: list[IOC]) -> list[IOC]:
+    """Deduplicate IOCs while retaining any defanged evidence across sources."""
+    by_key: dict[tuple[IOCType, str], IOC] = {}
+    merged: list[IOC] = []
+    for ioc in iocs:
+        key = (ioc.type, ioc.value)
+        existing = by_key.get(key)
+        if existing is None:
+            by_key[key] = ioc
+            merged.append(ioc)
+        else:
+            existing.defanged = bool(existing.defanged or ioc.defanged)
+    return merged
 
 
 def _generate_report_id(topic: str) -> str:
@@ -437,14 +453,7 @@ async def generate_report(
     content_iocs = extract_iocs(bundle.synthesized_content)
     # Merge with any IOCs already in the bundle
     all_iocs = list(bundle.extracted_iocs) + content_iocs
-    # Deduplicate by (type, value)
-    seen_iocs: set[tuple[str, str]] = set()
-    unique_iocs: list[IOC] = []
-    for ioc in all_iocs:
-        key = (ioc.type, ioc.value)
-        if key not in seen_iocs:
-            seen_iocs.add(key)
-            unique_iocs.append(ioc)
+    unique_iocs = _merge_iocs(all_iocs)
 
     # Build BLUF
     bluf = _build_bluf(bundle.topic, bundle.synthesized_content, len(bundle.sources))
