@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import logging
+import ipaddress
 from typing import Optional
 
 from models import IOC, IOCType
@@ -20,28 +21,60 @@ IPV4_RE = re.compile(
 
 # IPv6: simplified but covers common formats
 IPV6_RE = re.compile(
-    r"\b(?:"
-    r"(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|"  # Full
-    r"(?:[0-9a-fA-F]{1,4}:){1,7}:|"  # Trailing ::
-    r"(?:[0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|"  # :: in middle
-    r"::(?:[0-9a-fA-F]{1,4}:){0,5}[0-9a-fA-F]{1,4}|"  # Leading ::
-    r"fe80:(?::[0-9a-fA-F]{0,4}){0,4}%[0-9a-zA-Z]+|"  # Link-local
-    r"::(?:ffff(?::0{1,4})?:)?(?:(?:25[0-5]|(?:2[0-4]|1?[0-9])?[0-9])\.){3}"
-    r"(?:25[0-5]|(?:2[0-4]|1?[0-9])?[0-9])"  # IPv4-mapped
-    r")\b"
+    r"(?<![0-9a-fA-F:])(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}(?![0-9a-fA-F:])"
 )
 
-# URLs: http/https
+# URLs: common web and file transfer schemes, including defanged forms after refang.
 URL_RE = re.compile(
-    r"https?://[^\s<>\"')\]},;]+",
+    r"(?:https?|ftp)://[^\s<>\"')\]},;]{1,2048}",
     re.IGNORECASE,
 )
 
 # Domains: basic domain pattern (exclude common false positives)
 DOMAIN_RE = re.compile(
-    r"\b(?:[a-zA-Z0-9](?:[a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?\.)+(?:com|net|org|io|ru|cn|de|uk|co|info|biz|xyz|top|cc|tk|ml|ga|cf|gq|pw|onion|gov|mil|edu)\b",
+    r"(?<![a-zA-Z0-9_@-])(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,24}(?![a-zA-Z0-9-])",
     re.IGNORECASE,
 )
+
+FILE_SUFFIXES = {"js", "py", "sh", "md", "json", "exe", "dll", "txt"}
+
+
+def refang(text: str) -> tuple[str, list[int], list[bool]]:
+    """Return normalized indicator text and a mapping back to original offsets."""
+    # Each pass is a bounded literal-token substitution. No input-dependent nested
+    # repetition is used, so hostile long strings cannot trigger regex blowups.
+    tokens = (
+        (re.compile(r"hxxps", re.IGNORECASE), "https"),
+        (re.compile(r"hxxp", re.IGNORECASE), "http"),
+        (re.compile(r"fxp", re.IGNORECASE), "ftp"),
+        (re.compile(r"\[://\]", re.IGNORECASE), "://"),
+        (re.compile(r"\[:\]"), ":"),
+        (re.compile(r"\[\.\]|\(\.\)|\[dot\]|\(dot\)", re.IGNORECASE), "."),
+        (re.compile(r"\[@\]|\[at\]|\(at\)", re.IGNORECASE), "@"),
+    )
+    chars = list(text)
+    offsets = list(range(len(text)))
+    changed = [False] * len(text)
+    for pattern, replacement in tokens:
+        source = "".join(chars)
+        out_chars: list[str] = []
+        out_offsets: list[int] = []
+        out_changed: list[bool] = []
+        cursor = 0
+        for match in pattern.finditer(source):
+            out_chars.extend(chars[cursor:match.start()])
+            out_offsets.extend(offsets[cursor:match.start()])
+            out_changed.extend(changed[cursor:match.start()])
+            origin = offsets[match.start()]
+            out_chars.extend(replacement)
+            out_offsets.extend([origin] * len(replacement))
+            out_changed.extend([True] * len(replacement))
+            cursor = match.end()
+        out_chars.extend(chars[cursor:])
+        out_offsets.extend(offsets[cursor:])
+        out_changed.extend(changed[cursor:])
+        chars, offsets, changed = out_chars, out_offsets, out_changed
+    return "".join(chars), offsets, changed
 
 # Hashes
 MD5_RE = re.compile(r"\b[a-fA-F0-9]{32}\b")
@@ -121,74 +154,91 @@ def extract_iocs(text: str) -> list[IOC]:
     """
     seen: set[tuple[str, str]] = set()
     iocs: list[IOC] = []
+    normalized, offsets, changed = refang(text)
 
-    def _add(ioc_type: IOCType, value: str, context: Optional[str] = None) -> None:
+    def _add(ioc_type: IOCType, value: str, context: Optional[str] = None, is_defanged: bool = False) -> None:
         key = (ioc_type.value, value)
         if key not in seen:
             seen.add(key)
             iocs.append(
-                IOC(type=ioc_type, value=value, context=context, sources=[])
+                IOC(type=ioc_type, value=value, context=context, sources=[], defanged=True if is_defanged else None)
             )
+        elif is_defanged:
+            for existing in iocs:
+                if (existing.type.value, existing.value) == key:
+                    existing.defanged = True
+                    break
+
+    def _context(match: re.Match[str]) -> tuple[str, bool]:
+        start, end = match.start(), match.end()
+        original_start = offsets[start] if start < len(offsets) else len(text)
+        original_end = min(len(text), offsets[end - 1] + 1) if end else original_start
+        was_defanged = any(changed[start:end])
+        return _get_context(text, original_start, original_end), was_defanged
 
     # Extract SHA256 first (longest hash, to avoid partial matches)
-    for m in SHA256_RE.finditer(text):
+    for m in SHA256_RE.finditer(normalized):
         value = m.group().lower()
-        ctx = _get_context(text, m.start(), m.end())
-        _add(IOCType.SHA256, value, ctx)
+        ctx, df = _context(m)
+        _add(IOCType.SHA256, value, ctx, df)
 
     # SHA1 — skip if already captured as part of SHA256
-    for m in SHA1_RE.finditer(text):
+    for m in SHA1_RE.finditer(normalized):
         value = m.group().lower()
         if not any(value in ioc.value for ioc in iocs if ioc.type == IOCType.SHA256):
-            ctx = _get_context(text, m.start(), m.end())
-            _add(IOCType.SHA1, value, ctx)
+            ctx, df = _context(m)
+            _add(IOCType.SHA1, value, ctx, df)
 
     # MD5 — skip if already captured as part of longer hash
-    for m in MD5_RE.finditer(text):
+    for m in MD5_RE.finditer(normalized):
         value = m.group().lower()
         if not any(
             value in ioc.value
             for ioc in iocs
             if ioc.type in (IOCType.SHA256, IOCType.SHA1)
         ):
-            ctx = _get_context(text, m.start(), m.end())
-            _add(IOCType.MD5, value, ctx)
+            ctx, df = _context(m)
+            _add(IOCType.MD5, value, ctx, df)
 
     # CVE IDs
-    for m in CVE_RE.finditer(text):
+    for m in CVE_RE.finditer(normalized):
         value = m.group().upper()
-        ctx = _get_context(text, m.start(), m.end())
-        _add(IOCType.CVE, value, ctx)
+        ctx, df = _context(m)
+        _add(IOCType.CVE, value, ctx, df)
 
     # IPv4
-    for m in IPV4_RE.finditer(text):
+    for m in IPV4_RE.finditer(normalized):
         value = m.group()
         if value not in EXCLUDED_IPS:
-            ctx = _get_context(text, m.start(), m.end())
-            _add(IOCType.IPV4, value, ctx)
+            ctx, df = _context(m)
+            _add(IOCType.IPV4, value, ctx, df)
 
     # IPv6
-    for m in IPV6_RE.finditer(text):
+    for m in IPV6_RE.finditer(normalized):
         value = m.group().lower()
-        ctx = _get_context(text, m.start(), m.end())
-        _add(IOCType.IPV6, value, ctx)
+        try:
+            ipaddress.IPv6Address(value)
+        except ipaddress.AddressValueError:
+            continue
+        ctx, df = _context(m)
+        _add(IOCType.IPV6, value, ctx, df)
 
     # URLs
-    for m in URL_RE.finditer(text):
+    for m in URL_RE.finditer(normalized):
         value = m.group().rstrip(".,;:)")
-        ctx = _get_context(text, m.start(), m.end())
-        _add(IOCType.URL, value, ctx)
+        ctx, df = _context(m)
+        _add(IOCType.URL, value, ctx, df)
 
     # Domains (skip if part of already-extracted URL)
     extracted_urls = {ioc.value for ioc in iocs if ioc.type == IOCType.URL}
-    for m in DOMAIN_RE.finditer(text):
+    for m in DOMAIN_RE.finditer(normalized):
         value = m.group().lower().rstrip(".")
-        if value not in EXCLUDED_DOMAINS:
+        if value.rsplit(".", 1)[-1] not in FILE_SUFFIXES and value not in EXCLUDED_DOMAINS:
             # Check if this domain is part of an already-extracted URL
             in_url = any(value in url for url in extracted_urls)
             if not in_url:
-                ctx = _get_context(text, m.start(), m.end())
-                _add(IOCType.DOMAIN, value, ctx)
+                ctx, df = _context(m)
+                _add(IOCType.DOMAIN, value, ctx, df)
 
     logger.info("Extracted %d IOCs from text (%d chars)", len(iocs), len(text))
     return iocs

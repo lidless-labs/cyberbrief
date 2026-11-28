@@ -55,6 +55,7 @@ class IOC(BaseModel):
     value: str
     context: Optional[str] = None
     sources: list[str] = Field(default_factory=list)
+    defanged: Optional[bool] = None
 
 
 # ─── ATT&CK ──────────────────────────────────────────────────────────────────
