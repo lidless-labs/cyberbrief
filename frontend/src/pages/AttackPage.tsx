@@ -3,7 +3,7 @@ import { apiClient } from '../api/client';
 import { useReportStore } from '../stores/reportStore';
 import type { AttackTechnique } from '../types';
 
-/** All 14 ATT&CK Enterprise tactics in kill-chain order */
+/** ATT&CK v20.1 Enterprise matrix order */
 const TACTIC_ORDER = [
   'Reconnaissance',
   'Resource Development',
@@ -11,7 +11,8 @@ const TACTIC_ORDER = [
   'Execution',
   'Persistence',
   'Privilege Escalation',
-  'Defense Evasion',
+  'Stealth',
+  'Defense Impairment',
   'Credential Access',
   'Discovery',
   'Lateral Movement',
@@ -29,7 +30,8 @@ const TACTIC_ABBREV: Record<string, string> = {
   'Execution': 'Execution',
   'Persistence': 'Persist',
   'Privilege Escalation': 'Priv Esc',
-  'Defense Evasion': 'Def Evasion',
+  'Stealth': 'Stealth',
+  'Defense Impairment': 'Def Impair',
   'Credential Access': 'Cred Access',
   'Discovery': 'Discovery',
   'Lateral Movement': 'Lat Move',
@@ -46,7 +48,8 @@ const TACTIC_COLORS: Record<string, string> = {
   'Execution': '#fd8d3c',
   'Persistence': '#fdae6b',
   'Privilege Escalation': '#fdd0a2',
-  'Defense Evasion': '#c6dbef',
+  'Stealth': '#c6dbef',
+  'Defense Impairment': '#8c6bb1',
   'Credential Access': '#e7969c',
   'Discovery': '#9ecae1',
   'Lateral Movement': '#a1d99b',
@@ -65,7 +68,7 @@ const BASELINE_TECHNIQUES: AttackTechnique[] = [
   { techniqueId: 'T1566', name: 'Phishing', tactic: 'Initial Access', description: 'Adversaries may send phishing messages to gain access to victim systems.', evidence: [] },
   { techniqueId: 'T1566.001', name: 'Spearphishing Attachment', tactic: 'Initial Access', description: 'Adversaries may send spearphishing emails with a malicious attachment to gain access to victim systems.', evidence: [] },
   { techniqueId: 'T1566.002', name: 'Spearphishing Link', tactic: 'Initial Access', description: 'Adversaries may send spearphishing emails with a malicious link to gain access to victim systems.', evidence: [] },
-  { techniqueId: 'T1078', name: 'Valid Accounts', tactic: 'Initial Access', description: 'Adversaries may obtain and abuse credentials of existing accounts as a means of gaining Initial Access.', evidence: [] },
+  { techniqueId: 'T1078', name: 'Valid Accounts', tactic: 'Stealth', description: 'Adversaries may obtain and abuse credentials of existing accounts as a means of gaining Initial Access.', evidence: [] },
   { techniqueId: 'T1189', name: 'Drive-by Compromise', tactic: 'Initial Access', description: 'Adversaries may gain access to a system through a user visiting a website.', evidence: [] },
   { techniqueId: 'T1195', name: 'Supply Chain Compromise', tactic: 'Initial Access', description: 'Adversaries may manipulate products or product delivery mechanisms prior to receipt by a final consumer.', evidence: [] },
   { techniqueId: 'T1059', name: 'Command and Scripting Interpreter', tactic: 'Execution', description: 'Adversaries may abuse command and script interpreters to execute commands, scripts, or binaries.', evidence: [] },
@@ -74,7 +77,7 @@ const BASELINE_TECHNIQUES: AttackTechnique[] = [
   { techniqueId: 'T1203', name: 'Exploitation for Client Execution', tactic: 'Execution', description: 'Adversaries may exploit software vulnerabilities in client applications to execute code.', evidence: [] },
   { techniqueId: 'T1204', name: 'User Execution', tactic: 'Execution', description: 'An adversary may rely upon specific actions by a user in order to gain execution.', evidence: [] },
   { techniqueId: 'T1569', name: 'System Services', tactic: 'Execution', description: 'Adversaries may abuse system services or daemons to execute commands or programs.', evidence: [] },
-  { techniqueId: 'T1053', name: 'Scheduled Task/Job', tactic: 'Persistence', description: 'Adversaries may abuse task scheduling functionality to facilitate initial or recurring execution of malicious code.', evidence: [] },
+  { techniqueId: 'T1053', name: 'Scheduled Task/Job', tactic: 'Execution', description: 'Adversaries may abuse task scheduling functionality to facilitate initial or recurring execution of malicious code.', evidence: [] },
   { techniqueId: 'T1547', name: 'Boot or Logon Autostart Execution', tactic: 'Persistence', description: 'Adversaries may configure system settings to automatically execute a program during system boot or logon.', evidence: [] },
   { techniqueId: 'T1547.001', name: 'Registry Run Keys / Startup Folder', tactic: 'Persistence', description: 'Adversaries may achieve persistence by adding a program to a startup folder or referencing it with a Registry run key.', evidence: [] },
   { techniqueId: 'T1136', name: 'Create Account', tactic: 'Persistence', description: 'Adversaries may create an account to maintain access to victim systems.', evidence: [] },
@@ -82,17 +85,16 @@ const BASELINE_TECHNIQUES: AttackTechnique[] = [
   { techniqueId: 'T1098', name: 'Account Manipulation', tactic: 'Persistence', description: 'Adversaries may manipulate accounts to maintain and/or elevate access to victim systems.', evidence: [] },
   { techniqueId: 'T1548', name: 'Abuse Elevation Control Mechanism', tactic: 'Privilege Escalation', description: 'Adversaries may circumvent mechanisms designed to control elevated privileges.', evidence: [] },
   { techniqueId: 'T1068', name: 'Exploitation for Privilege Escalation', tactic: 'Privilege Escalation', description: 'Adversaries may exploit software vulnerabilities in an attempt to elevate privileges.', evidence: [] },
-  { techniqueId: 'T1134', name: 'Access Token Manipulation', tactic: 'Privilege Escalation', description: 'Adversaries may modify access tokens to operate under a different user or system security context.', evidence: [] },
-  { techniqueId: 'T1027', name: 'Obfuscated Files or Information', tactic: 'Defense Evasion', description: 'Adversaries may attempt to make an executable or file difficult to discover or analyze.', evidence: [] },
-  { techniqueId: 'T1070', name: 'Indicator Removal', tactic: 'Defense Evasion', description: 'Adversaries may delete or modify artifacts generated within systems to remove evidence.', evidence: [] },
-  { techniqueId: 'T1562', name: 'Impair Defenses', tactic: 'Defense Evasion', description: 'Adversaries may maliciously modify components of a victim environment to hinder defensive mechanisms.', evidence: [] },
-  { techniqueId: 'T1036', name: 'Masquerading', tactic: 'Defense Evasion', description: 'Adversaries may attempt to manipulate features of their artifacts to make them appear legitimate.', evidence: [] },
-  { techniqueId: 'T1055', name: 'Process Injection', tactic: 'Defense Evasion', description: 'Adversaries may inject code into processes to evade process-based defenses.', evidence: [] },
-  { techniqueId: 'T1497', name: 'Virtualization/Sandbox Evasion', tactic: 'Defense Evasion', description: 'Adversaries may employ various means to detect and avoid virtualization and analysis environments.', evidence: [] },
+  { techniqueId: 'T1134', name: 'Access Token Manipulation', tactic: 'Stealth', description: 'Adversaries may modify access tokens to operate under a different user or system security context.', evidence: [] },
+  { techniqueId: 'T1027', name: 'Obfuscated Files or Information', tactic: 'Stealth', description: 'Adversaries may attempt to make an executable or file difficult to discover or analyze.', evidence: [] },
+  { techniqueId: 'T1070', name: 'Indicator Removal', tactic: 'Stealth', description: 'Adversaries may delete or modify artifacts generated within systems to remove evidence.', evidence: [] },
+  { techniqueId: 'T1036', name: 'Masquerading', tactic: 'Stealth', description: 'Adversaries may attempt to manipulate features of their artifacts to make them appear legitimate.', evidence: [] },
+  { techniqueId: 'T1055', name: 'Process Injection', tactic: 'Stealth', description: 'Adversaries may inject code into processes to evade process-based defenses.', evidence: [] },
+  { techniqueId: 'T1497', name: 'Virtualization/Sandbox Evasion', tactic: 'Stealth', description: 'Adversaries may employ various means to detect and avoid virtualization and analysis environments.', evidence: [] },
   { techniqueId: 'T1110', name: 'Brute Force', tactic: 'Credential Access', description: 'Adversaries may use brute force techniques to gain access to accounts.', evidence: [] },
   { techniqueId: 'T1003', name: 'OS Credential Dumping', tactic: 'Credential Access', description: 'Adversaries may attempt to dump credentials to obtain account login and credential material.', evidence: [] },
   { techniqueId: 'T1555', name: 'Credentials from Password Stores', tactic: 'Credential Access', description: 'Adversaries may search for common password storage locations to obtain user credentials.', evidence: [] },
-  { techniqueId: 'T1556', name: 'Modify Authentication Process', tactic: 'Credential Access', description: 'Adversaries may modify authentication mechanisms to access user credentials.', evidence: [] },
+  { techniqueId: 'T1556', name: 'Modify Authentication Process', tactic: 'Defense Impairment', description: 'Adversaries may modify authentication mechanisms to access user credentials.', evidence: [] },
   { techniqueId: 'T1557', name: 'Adversary-in-the-Middle', tactic: 'Credential Access', description: 'Adversaries may attempt to position themselves between two or more networked devices.', evidence: [] },
   { techniqueId: 'T1087', name: 'Account Discovery', tactic: 'Discovery', description: 'Adversaries may attempt to get a listing of valid accounts, usernames, or email addresses.', evidence: [] },
   { techniqueId: 'T1082', name: 'System Information Discovery', tactic: 'Discovery', description: 'An adversary may attempt to get detailed information about the operating system and hardware.', evidence: [] },
@@ -185,16 +187,20 @@ export const AttackPage: React.FC = () => {
       groups[tactic] = [];
     }
     for (const tech of merged.values()) {
-      if (groups[tech.tactic]) {
-        groups[tech.tactic].push(tech);
-      }
+      groups[tech.tactic] ??= [];
+      groups[tech.tactic].push(tech);
     }
-    // Sort within each tactic by ID
-    for (const tactic of TACTIC_ORDER) {
-      groups[tactic].sort((a, b) => a.techniqueId.localeCompare(b.techniqueId));
+    // Sort all known and future tactic groups by ID.
+    for (const techniques of Object.values(groups)) {
+      techniques.sort((a, b) => a.techniqueId.localeCompare(b.techniqueId));
     }
     return groups;
   }, [currentReport]);
+
+  const matrixTactics = [
+    ...TACTIC_ORDER,
+    ...Object.keys(tacticGroups).filter((tactic) => !TACTIC_ORDER.includes(tactic)).sort(),
+  ];
 
   const handleSearch = async () => {
     if (!query.trim()) return;
@@ -306,19 +312,19 @@ export const AttackPage: React.FC = () => {
           <div
             className="grid gap-px"
             style={{
-              gridTemplateColumns: `repeat(${TACTIC_ORDER.length}, minmax(70px, 1fr))`,
-              minWidth: `${TACTIC_ORDER.length * 78}px`,
+              gridTemplateColumns: `repeat(${matrixTactics.length}, minmax(70px, 1fr))`,
+              minWidth: `${matrixTactics.length * 78}px`,
             }}
           >
             {/* Tactic Headers */}
-            {TACTIC_ORDER.map((tactic) => (
+            {matrixTactics.map((tactic) => (
               <div
                 key={`header-${tactic}`}
                 className="px-1 py-2 text-center text-[8px] font-bold uppercase tracking-wider border-b-2"
                 style={{
-                  color: TACTIC_COLORS[tactic],
-                  borderBottomColor: TACTIC_COLORS[tactic],
-                  backgroundColor: `${TACTIC_COLORS[tactic]}10`,
+                  color: TACTIC_COLORS[tactic] ?? '#e60d0d',
+                  borderBottomColor: TACTIC_COLORS[tactic] ?? '#e60d0d',
+                  backgroundColor: `${TACTIC_COLORS[tactic] ?? '#e60d0d'}10`,
                 }}
                 title={tactic}
               >
@@ -327,7 +333,7 @@ export const AttackPage: React.FC = () => {
             ))}
 
             {/* Technique cells */}
-            {TACTIC_ORDER.map((tactic) => {
+            {matrixTactics.map((tactic) => {
               const techs = tacticGroups[tactic] ?? [];
               return (
                 <div key={`col-${tactic}`} className="flex flex-col gap-0.5 pt-1">

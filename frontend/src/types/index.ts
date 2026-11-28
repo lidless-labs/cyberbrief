@@ -40,6 +40,7 @@ export interface AttackTechnique {
   techniqueId: string;
   name: string;
   tactic: string;
+  tactics?: string[];
   description: string;
   evidence: {
     quote: string;

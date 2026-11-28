@@ -12,24 +12,72 @@ import threading
 from pathlib import Path
 from typing import Optional
 
+from pydantic import Field
+
 from models import AttackTechnique, Evidence
 
 # ─── Load local dataset ──────────────────────────────────────────────────────
 
 _DATA_PATH = Path(__file__).parent / "enterprise_attack.json"
 _TECHNIQUE_DB: list[dict] = []
+_ATTACK_VERSION: Optional[str] = None
 _DB_LOCK = threading.Lock()
+
+
+class MappedAttackTechnique(AttackTechnique):
+    """Dataset-backed technique that preserves all ATT&CK tactic placements."""
+
+    tactics: list[str] = Field(default_factory=list)
+
+
+_AMBIGUOUS_TECHNIQUE_NAMES = frozenset(
+    {
+        "account",
+        "accounts",
+        "at",
+        "cloud services",
+        "credentials",
+        "domains",
+        "malware",
+        "proxy",
+        "server",
+        "services",
+        "social media",
+        "social media accounts",
+        "tool",
+        "trap",
+    }
+)
 
 
 def _load_db() -> list[dict]:
     """Lazy-load the enterprise ATT&CK technique database."""
-    global _TECHNIQUE_DB
+    global _TECHNIQUE_DB, _ATTACK_VERSION
     if not _TECHNIQUE_DB:
         with _DB_LOCK:
             if not _TECHNIQUE_DB:
                 with open(_DATA_PATH, "r", encoding="utf-8") as f:
-                    _TECHNIQUE_DB = json.load(f)
+                    dataset = json.load(f)
+                    if isinstance(dataset, dict):
+                        _ATTACK_VERSION = dataset.get("attackVersion")
+                        _TECHNIQUE_DB = dataset.get("techniques", [])
+                    else:  # Keep compatibility with the historical raw-list shape.
+                        _TECHNIQUE_DB = dataset
     return _TECHNIQUE_DB
+
+
+def get_attack_version() -> Optional[str]:
+    """Return the ATT&CK release associated with the local dataset, if present."""
+    _load_db()
+    return _ATTACK_VERSION
+
+
+def get_technique_tactics(technique_id: str) -> list[str]:
+    """Return all dataset tactic placements for a technique ID."""
+    for entry in _load_db():
+        if entry["techniqueId"].upper() == technique_id.strip().upper():
+            return list(entry.get("tactics") or [entry.get("tactic", "")])
+    return []
 
 
 # ─── T-code regex ─────────────────────────────────────────────────────────────
@@ -53,27 +101,20 @@ def lookup_technique(query: str) -> list[AttackTechnique]:
     db = _load_db()
     query_upper = query.strip().upper()
     query_lower = query.strip().lower()
-    results: list[AttackTechnique] = []
+    if _TCODE_RE.fullmatch(query_upper):
+        return [
+            _entry_to_technique(entry)
+            for entry in db
+            if entry["techniqueId"].upper() == query_upper
+            or ("." not in query_upper and entry["techniqueId"].upper().startswith(f"{query_upper}."))
+        ]
 
-    for entry in db:
-        tid = entry["techniqueId"]
-        name = entry["name"]
-
-        # Exact T-code match
-        if query_upper == tid.upper():
-            results.append(_entry_to_technique(entry))
-            continue
-
-        # Partial T-code match (e.g. "T1059" matches "T1059.001")
-        if _TCODE_RE.match(query_upper) and tid.upper().startswith(query_upper):
-            results.append(_entry_to_technique(entry))
-            continue
-
-        # Keyword match in name or description
-        if query_lower in name.lower() or query_lower in entry.get("description", "").lower():
-            results.append(_entry_to_technique(entry))
-
-    return results
+    return [
+        _entry_to_technique(entry)
+        for entry in db
+        if query_lower in entry["name"].lower()
+        or query_lower in entry.get("description", "").lower()
+    ]
 
 
 def map_techniques_from_text(text: str) -> list[AttackTechnique]:
@@ -103,11 +144,15 @@ def map_techniques_from_text(text: str) -> list[AttackTechnique]:
         tid = entry["techniqueId"]
         if tid in found:
             continue
-        name_lower = entry["name"].lower()
-        # Require the full technique name to appear (case-insensitive)
-        # Skip very short names (< 6 chars) to avoid false positives
-        if len(name_lower) >= 6 and name_lower in text_lower:
-            found[tid] = _entry_to_technique(entry)
+        name = entry["name"]
+        name_lower = name.lower()
+        tactics = entry.get("tactics", [entry.get("tactic", "")])
+        if any(tactic in {"Reconnaissance", "Resource Development"} for tactic in tactics):
+            continue
+        if name_lower not in _AMBIGUOUS_TECHNIQUE_NAMES:
+            name_pattern = re.compile(rf"\b{re.escape(name_lower)}\b", re.IGNORECASE)
+            if name_pattern.search(text_lower):
+                found[tid] = _entry_to_technique(entry)
 
     return list(found.values())
 
@@ -155,11 +200,16 @@ def enrich_attack_mapping(
                     if len(evidence) >= 3:
                         break
 
+        tactics = list(getattr(tech, "tactics", None) or get_technique_tactics(tid))
+        if tech.tactic in tactics:
+            tactics.remove(tech.tactic)
+        tactics.insert(0, tech.tactic)
         enriched.append(
-            AttackTechnique(
+            MappedAttackTechnique(
                 techniqueId=tech.technique_id,
                 name=tech.name,
                 tactic=tech.tactic,
+                tactics=tactics,
                 description=tech.description,
                 evidence=evidence,
             )
@@ -171,12 +221,14 @@ def enrich_attack_mapping(
 # ─── Helpers ──────────────────────────────────────────────────────────────────
 
 
-def _entry_to_technique(entry: dict) -> AttackTechnique:
+def _entry_to_technique(entry: dict) -> MappedAttackTechnique:
     """Convert a raw JSON entry to an AttackTechnique model."""
-    return AttackTechnique(
+    tactics = list(entry.get("tactics") or [entry["tactic"]])
+    return MappedAttackTechnique(
         techniqueId=entry["techniqueId"],
         name=entry["name"],
-        tactic=entry["tactic"],
+        tactic=tactics[0],
+        tactics=tactics,
         description=entry.get("description", ""),
         evidence=[],
     )
