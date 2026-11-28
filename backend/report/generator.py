@@ -50,7 +50,7 @@ def _merge_iocs(iocs: list[IOC]) -> list[IOC]:
             by_key[key] = ioc
             merged.append(ioc)
         else:
-            existing.defanged = bool(existing.defanged or ioc.defanged)
+            existing.defanged = True if existing.defanged or ioc.defanged else None
     return merged
 
 

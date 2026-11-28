@@ -35,10 +35,19 @@ def test_each_supported_defang_style():
 
 
 def test_generic_and_idn_tlds_are_checked_against_iana_list():
-    text = "c2.bad-site.su payload.example.cloud mail.example.live node.example.xn--p1ai"
+    text = "c2.bad-site.su payload.example.cloud mail.example.live node.example.xn--p1ai example.onion"
     assert {ioc.value for ioc in iocs(text, "domain")} == {
-        "c2.bad-site.su", "payload.example.cloud", "mail.example.live", "node.example.xn--p1ai"
+        "c2.bad-site.su", "payload.example.cloud", "mail.example.live", "node.example.xn--p1ai", "example.onion"
     }
+
+
+def test_extension_like_real_tlds_use_filename_context():
+    suffixes = ("zip", "sh", "md", "py", "so")
+    filenames = " ".join(f"helper.{suffix}" for suffix in suffixes)
+    domains = " ".join(f"c2.evil.{suffix}" for suffix in suffixes)
+    found = extract_iocs(f"{filenames} {domains} src/c2.path.py import c2.module.py")
+    domain_values = {ioc.value for ioc in found if ioc.type == IOCType.DOMAIN}
+    assert domain_values == {f"c2.evil.{suffix}" for suffix in suffixes}
 
 
 def test_file_suffixes_and_dotted_identifiers_are_not_domains():
@@ -57,6 +66,10 @@ def test_clean_and_defanged_emails_emit_email_without_domain_iocs():
         (IOCType.EMAIL, "user@mail.example.com")
     ]
     assert not any(ioc.type == IOCType.DOMAIN for ioc in clean)
+
+    sentence_end = extract_iocs("contact user@mail.example.com.")
+    email_at_end = next(ioc for ioc in sentence_end if ioc.type == IOCType.EMAIL)
+    assert email_at_end.value == "user@mail.example.com"
 
     defanged = extract_iocs("contact u[at]mail[.]example[.]com")
     email = next(ioc for ioc in defanged if ioc.type == IOCType.EMAIL)
@@ -87,6 +100,12 @@ def test_clean_defanged_duplicates_merge_marker_and_clean_json_omits_it():
     assert matches[0].defanged is True
     assert "defanged" not in IOC(type=IOCType.DOMAIN, value="node.example.com").model_dump()
     assert IOC(type=IOCType.DOMAIN, value="node.example.com", defanged=True).model_dump()["defanged"] is True
+    merged = _merge_iocs([
+        IOC(type=IOCType.DOMAIN, value="host.example.com"),
+        IOC(type=IOCType.DOMAIN, value="host.example.com"),
+    ])
+    assert len(merged) == 1 and merged[0].defanged is None
+    assert "defanged" not in merged[0].model_dump()
     merged = _merge_iocs([
         IOC(type=IOCType.DOMAIN, value="host.example.com"),
         IOC(type=IOCType.DOMAIN, value="host.example.com", defanged=True),
@@ -124,6 +143,8 @@ def test_ipv6_candidate_boundaries_and_mapped_addresses():
     assert [(ioc.type, ioc.value) for ioc in mapped if ioc.type in {IOCType.IPV4, IOCType.IPV6}] == [
         (IOCType.IPV6, "::ffff:192.0.2.4")
     ]
+    bracketed = iocs("[2001:db8::2]", "ipv6")
+    assert [ioc.value for ioc in bracketed] == ["2001:db8::2"]
 
 
 def test_context_offset_mapping_preserves_full_defanged_indicator():
@@ -131,6 +152,13 @@ def test_context_offset_mapping_preserves_full_defanged_indicator():
     url = next(ioc for ioc in found if ioc.type == IOCType.URL)
     assert url.context and "hxxps://evil[.]example.com/a" in url.context
     assert "Earlier sentence" not in url.context
+
+
+def test_long_defanged_url_remains_whole_with_long_surrounding_text():
+    original_url = "hxxps://c2[.]evil[.]example.zip/" + "a" * 240
+    text = "leading " + "context " * 40 + original_url + " trailing " + "context " * 40
+    url = next(ioc for ioc in extract_iocs(text) if ioc.type == IOCType.URL)
+    assert url.context and original_url in url.context
 
 
 def test_refang_scheme_tokens_only_in_scheme_position():
@@ -148,6 +176,16 @@ def test_url_host_matching_and_dedup_are_case_insensitive():
     assert not any(ioc.type == IOCType.DOMAIN for ioc in found)
 
 
+def test_malformed_urls_are_skipped_without_crashing():
+    for value in (
+        "http://[::1",
+        "http://evil.example.com:bad/",
+        "http://evil.example.com:99999/",
+    ):
+        found = extract_iocs(value)
+        assert not any(ioc.type == IOCType.URL for ioc in found), value
+
+
 def test_dot_chain_and_refanged_dot_chain_scan_under_one_second():
     signal.signal(signal.SIGALRM, lambda *_: (_ for _ in ()).throw(AssertionError("scanner exceeded one second")))
     inputs = ["a." * 50_000 + "com", "a[.]" * 20_000 + "com"]
@@ -163,3 +201,19 @@ def test_dot_chain_and_refanged_dot_chain_scan_under_one_second():
         timings.append(elapsed)
         assert elapsed < 0.8, f"100 KB adversarial input took {elapsed:.3f}s"
     print(f"adversarial input timings: clean={timings[0]:.4f}s refanged={timings[1]:.4f}s")
+
+
+def test_mixed_ipv4_ipv6_spans_are_suppressed_in_linear_time():
+    text = "192.0.2.1 2001:db8::1 " * 4096 + "x" * 12_288
+    assert len(text.encode("ascii")) == 100 * 1024
+    started = time.perf_counter()
+    signal.setitimer(signal.ITIMER_REAL, 1.0)
+    try:
+        found = extract_iocs(text)
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+    elapsed = time.perf_counter() - started
+    assert elapsed < 0.8, f"100 KiB mixed address input took {elapsed:.3f}s"
+    assert len([ioc for ioc in found if ioc.type == IOCType.IPV4]) == 1
+    assert len([ioc for ioc in found if ioc.type == IOCType.IPV6]) == 1
+    print(f"mixed IPv4/IPv6 input timing: {elapsed:.4f}s")

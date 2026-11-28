@@ -53,7 +53,7 @@ def _load_tlds() -> frozenset[str]:
     )
 
 
-IANA_TLDS = _load_tlds()
+IANA_TLDS = _load_tlds() | {"onion"}
 
 
 def _valid_domain(value: str) -> bool:
@@ -69,6 +69,24 @@ def _valid_domain(value: str) -> bool:
         and all(char.isalnum() or char == "-" for char in label)
         for label in labels
     )
+
+
+def _looks_like_filename(value: str, text: str, start: int, end: int) -> bool:
+    suffix = value.rsplit(".", 1)[-1]
+    if suffix not in FILE_SUFFIXES:
+        return False
+    labels = value.split(".")
+    if len(labels) == 2:
+        return True
+    if (start > 0 and text[start - 1] in "/\\") or (end < len(text) and text[end] in "/\\"):
+        return True
+    before = text[max(0, start - 80):start]
+    after = text[end:min(len(text), end + 40)]
+    if re.search(r"\b(?:import|from|require|include)\s+$", before, re.IGNORECASE):
+        return True
+    if re.match(r"\s+(?:import|from)\b", after, re.IGNORECASE):
+        return True
+    return False
 
 
 def _refang_at_email(text: str, match: re.Match[str]) -> bool:
@@ -142,15 +160,27 @@ def _get_context(text: str, match_start: int, match_end: int, window: int = 100)
         ):
             right = index + 1
             break
-    snippet = text[left:right].strip()
-    if len(snippet) <= 200:
-        return snippet
-    relative_start = match_start - left
-    relative_end = match_end - left
-    if relative_end - relative_start >= 200:
-        return snippet[relative_start:relative_start + 200]
-    trim_left = min(max(0, relative_end - 200), max(0, relative_start - 50))
-    return snippet[trim_left:trim_left + 200]
+    while left < match_start and text[left].isspace():
+        left += 1
+    while right > match_end and text[right - 1].isspace():
+        right -= 1
+    match_size = match_end - match_start
+    if right - left <= 200:
+        return text[left:right]
+    if match_size >= 200:
+        return text[match_start:match_end]
+    left_budget = min(50, 200 - match_size)
+    right_budget = 200 - match_size - left_budget
+    context_start = max(left, match_start - left_budget)
+    context_end = min(right, match_end + right_budget)
+    remaining = 200 - (context_end - context_start)
+    if remaining and context_start > left:
+        extra = min(remaining, context_start - left)
+        context_start -= extra
+        remaining -= extra
+    if remaining and context_end < right:
+        context_end += min(remaining, right - context_end)
+    return text[context_start:context_end]
 
 
 def _mapped_span(offsets: list[int], start: int, end: int, original_length: int) -> tuple[int, int]:
@@ -160,22 +190,26 @@ def _mapped_span(offsets: list[int], start: int, end: int, original_length: int)
     return offsets[start], min(original_length, original_end)
 
 
-def _canonical_url(value: str) -> str:
-    parts = urlsplit(value)
-    host = parts.hostname
+def _canonical_url(value: str) -> Optional[tuple[str, str]]:
+    try:
+        parts = urlsplit(value)
+        host = parts.hostname
+        port = parts.port
+    except ValueError:
+        return None
     if not host:
-        return value
+        return None
     host = host.lower()
     if ":" in host:
         host = f"[{host}]"
-    if parts.port is not None:
-        host = f"{host}:{parts.port}"
+    if port is not None:
+        host = f"{host}:{port}"
     if parts.username is not None:
         auth = parts.username
         if parts.password is not None:
             auth += f":{parts.password}"
         host = f"{auth}@{host}"
-    return urlunsplit((parts.scheme.lower(), host, parts.path, parts.query, parts.fragment))
+    return urlunsplit((parts.scheme.lower(), host, parts.path, parts.query, parts.fragment)), parts.hostname.lower()
 
 
 def extract_iocs(text: str) -> list[IOC]:
@@ -220,9 +254,14 @@ def extract_iocs(text: str) -> list[IOC]:
     # Validate whole IPv6-like runs before IPv4 extraction so mapped IPv4 stays one IOC.
     ipv6_spans: list[tuple[int, int]] = []
     for match in IPV6_RE.finditer(normalized):
-        if ((match.start() > 0 and normalized[match.start() - 1] == "[") or
-                (match.end() < len(normalized) and normalized[match.end()] == "]")):
-            continue
+        bracketed = (
+            match.start() > 0 and normalized[match.start() - 1] == "["
+            and match.end() < len(normalized) and normalized[match.end()] == "]"
+        )
+        if bracketed:
+            opening = match.start() - 1
+            if opening > 0 and (normalized[opening - 1].isalnum() or normalized[opening - 1] == "_"):
+                continue
         candidate = match.group()
         try:
             address = ipaddress.IPv6Address(candidate)
@@ -240,33 +279,45 @@ def extract_iocs(text: str) -> list[IOC]:
             continue
         ipv6_end = match.start() + len(candidate)
         ipv6_spans.append((match.start(), ipv6_end))
-        add(IOCType.IPV6, address.compressed.lower(), _span_match(normalized, match.start(), ipv6_end))
+        ipv6_value = f"::ffff:{mapped}" if mapped else address.compressed.lower()
+        add(IOCType.IPV6, ipv6_value, _span_match(normalized, match.start(), ipv6_end))
 
+    ipv6_index = 0
     for match in IPV4_RE.finditer(normalized):
-        if any(start <= match.start() and match.end() <= end for start, end in ipv6_spans):
+        while ipv6_index < len(ipv6_spans) and ipv6_spans[ipv6_index][1] <= match.start():
+            ipv6_index += 1
+        if (ipv6_index < len(ipv6_spans)
+                and ipv6_spans[ipv6_index][0] <= match.start()
+                and match.end() <= ipv6_spans[ipv6_index][1]):
             continue
         value = match.group()
         if value not in EXCLUDED_IPS:
             add(IOCType.IPV4, value, match)
 
-    url_records: list[tuple[re.Match[str], str]] = []
+    url_hosts: set[str] = set()
     for match in URL_RE.finditer(normalized):
-        value = _canonical_url(match.group().rstrip(".,;:)"))
-        url_records.append((match, value))
+        canonical = _canonical_url(match.group().rstrip(".,;:)"))
+        if canonical is None:
+            continue
+        value, host = canonical
+        url_hosts.add(host)
         add(IOCType.URL, value, match, value)
 
     email_spans: list[tuple[int, int]] = []
     for match in EMAIL_RE.finditer(normalized):
-        value = match.group().lower()
+        email_value = match.group().rstrip(".")
+        if not email_value:
+            continue
+        email_match = _span_match(normalized, match.start(), match.start() + len(email_value))
+        value = email_value.lower()
         local, domain = value.rsplit("@", 1)
         if not _valid_domain(domain):
             continue
-        email_spans.append((match.start(), match.end()))
-        add(IOCType.EMAIL, f"{local}@{domain}", match)
+        email_spans.append((email_match.start(), email_match.end()))
+        add(IOCType.EMAIL, f"{local}@{domain}", email_match)
 
     # Candidate scanning and Python label validation are linear in the input size.
     email_index = 0
-    url_hosts = {urlsplit(url).hostname.lower() for _, url in url_records if urlsplit(url).hostname}
     for run in DOMAIN_RUN_RE.finditer(normalized):
         raw = run.group()
         leading = len(raw) - len(raw.lstrip("."))
@@ -277,7 +328,9 @@ def extract_iocs(text: str) -> list[IOC]:
         start = run.start() + leading
         end = start + len(candidate)
         suffix = value.rsplit(".", 1)[-1]
-        if suffix in FILE_SUFFIXES or not _valid_domain(value) or value in EXCLUDED_DOMAINS:
+        if not _valid_domain(value) or value in EXCLUDED_DOMAINS:
+            continue
+        if _looks_like_filename(value, normalized, start, end):
             continue
         while email_index < len(email_spans) and email_spans[email_index][1] <= start:
             email_index += 1
