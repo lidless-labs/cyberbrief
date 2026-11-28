@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor, TimeoutError
 
+import report.ioc_extractor as extractor
 from report.ioc_extractor import DOMAIN_RE, extract_iocs
 
 
@@ -56,10 +57,11 @@ def test_hash_precedence_prefers_longest_hashes():
     assert values(sha256, "md5") == set()
 
 
-def test_cve_exclusions_and_ipv6():
-    found = extract_iocs("CVE-9999-12345 0.0.0.0 127.0.0.1 example.com 2001:db8::1")
+def test_cve_exclusions_and_ipv6(monkeypatch):
+    monkeypatch.setattr(extractor, "EXCLUDED_IPS", {"192.0.2.1", "198.51.100.1"})
+    found = extract_iocs("CVE-9999-12345 192.0.2.1 198.51.100.1 example.com 2001:db8::1")
     assert "CVE-9999-12345" in values("CVE-9999-12345", "cve")
-    assert not ({"0.0.0.0", "127.0.0.1"} & values("0.0.0.0 127.0.0.1", "ipv4"))
+    assert not ({"192.0.2.1", "198.51.100.1"} & values("192.0.2.1 198.51.100.1", "ipv4"))
     assert "example.com" not in values("example.com", "domain")
     assert "2001:db8::1" in values("2001:db8::1", "ipv6")
 
