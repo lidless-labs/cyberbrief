@@ -5,7 +5,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_serializer
 
 
 # ─── Enums ────────────────────────────────────────────────────────────────────
@@ -55,6 +55,14 @@ class IOC(BaseModel):
     value: str
     context: Optional[str] = None
     sources: list[str] = Field(default_factory=list)
+    defanged: Optional[bool] = None
+
+    @model_serializer(mode="wrap")
+    def omit_clean_defanged_marker(self, handler):
+        data = handler(self)
+        if data.get("defanged") is None:
+            data.pop("defanged", None)
+        return data
 
 
 # ─── ATT&CK ──────────────────────────────────────────────────────────────────
