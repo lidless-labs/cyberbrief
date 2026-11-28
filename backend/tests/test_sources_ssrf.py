@@ -1,3 +1,6 @@
+# content-guard: allow infrastructure/private-ipv4 file
+# content-guard: allow infrastructure/loopback-ipv4 file
+# content-guard: allow infrastructure/private-hostname file
 """Deterministic SSRF defenses for research.sources.extract_from_url."""
 
 from __future__ import annotations

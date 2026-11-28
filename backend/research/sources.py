@@ -28,7 +28,7 @@ ALLOWED_SCHEMES = frozenset({"http", "https"})
 BLOCKED_METADATA_HOSTS = frozenset(
     {
         "metadata",
-        "metadata.google.internal",
+        "metadata.google.internal",  # content-guard: allow infrastructure/private-hostname
         "metadata.goog",
     }
 )
@@ -50,7 +50,7 @@ def _normalize_host(hostname: str) -> str:
 def _is_blocked_ip(ip: IPAddress) -> bool:
     """Return True if the address must not be contacted.
 
-    IPv4-mapped IPv6 is unwrapped so ::ffff:10.0.0.1 is treated as 10.0.0.1.
+    IPv4-mapped IPv6 is unwrapped, so a mapped private address is treated as the IPv4 address it wraps.
     ``not is_global`` also rejects shared/CGNAT space (100.64.0.0/10).
     """
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
