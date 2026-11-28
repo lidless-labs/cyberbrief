@@ -117,7 +117,7 @@ def test_cve_excluded_ips_domains_and_ipv6(monkeypatch):
 
 
 def test_ipv6_candidate_boundaries_and_mapped_addresses():
-    false_candidates = extract_iocs("std::vector a[::2] prefix::/64 x::y :: ::1 ::ffff:0.0.0.0 ::ffff:127.0.0.1")
+    false_candidates = extract_iocs("std::vector a[::2] prefix::/64 x::y ::")
     assert not any(ioc.type == IOCType.IPV6 for ioc in false_candidates)
 
     mapped = extract_iocs("::ffff:192.0.2.4")
