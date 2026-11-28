@@ -18,18 +18,30 @@ from models import AttackTechnique, Evidence
 
 _DATA_PATH = Path(__file__).parent / "enterprise_attack.json"
 _TECHNIQUE_DB: list[dict] = []
+_ATTACK_VERSION: Optional[str] = None
 _DB_LOCK = threading.Lock()
 
 
 def _load_db() -> list[dict]:
     """Lazy-load the enterprise ATT&CK technique database."""
-    global _TECHNIQUE_DB
+    global _TECHNIQUE_DB, _ATTACK_VERSION
     if not _TECHNIQUE_DB:
         with _DB_LOCK:
             if not _TECHNIQUE_DB:
                 with open(_DATA_PATH, "r", encoding="utf-8") as f:
-                    _TECHNIQUE_DB = json.load(f)
+                    dataset = json.load(f)
+                    if isinstance(dataset, dict):
+                        _ATTACK_VERSION = dataset.get("attackVersion")
+                        _TECHNIQUE_DB = dataset.get("techniques", [])
+                    else:  # Keep compatibility with the historical raw-list shape.
+                        _TECHNIQUE_DB = dataset
     return _TECHNIQUE_DB
+
+
+def get_attack_version() -> Optional[str]:
+    """Return the ATT&CK release associated with the local dataset, if present."""
+    _load_db()
+    return _ATTACK_VERSION
 
 
 # ─── T-code regex ─────────────────────────────────────────────────────────────

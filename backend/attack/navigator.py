@@ -6,6 +6,7 @@ https://mitre-attack.github.io/attack-navigator/
 
 from __future__ import annotations
 
+from attack.mapper import get_attack_version
 from models import AttackTechnique
 
 
@@ -80,25 +81,26 @@ def generate_navigator_layer(
     layer = {
         "name": f"CyberBRIEF — {report_topic}",
         "versions": {
-            "attack": "15",
-            "navigator": "5.0.1",
+            "attack": get_attack_version(),
+            "navigator": "5.3.2",
             "layer": "4.5",
         },
         "domain": "enterprise-attack",
         "description": f"Auto-generated ATT&CK layer for: {report_topic}",
         "filters": {
             "platforms": [
+                "Containers",
+                "ESXi",
+                "IaaS",
+                "Identity Provider",
                 "Linux",
                 "macOS",
-                "Windows",
-                "Network",
-                "PRE",
-                "Containers",
+                "Network Devices",
                 "Office 365",
+                "Office Suite",
+                "PRE",
                 "SaaS",
-                "Google Workspace",
-                "IaaS",
-                "Azure AD",
+                "Windows",
             ]
         },
         "sorting": 0,
