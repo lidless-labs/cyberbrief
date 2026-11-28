@@ -139,7 +139,7 @@ See [CONFIGURATION.md](docs/CONFIGURATION.md) for environment variables and API 
 
 ## ATT&CK dataset
 
-The Enterprise ATT&CK dataset is checked in at `backend/attack/enterprise_attack.json`. Regenerate it from MITRE's official STIX data with `python3 scripts/build_attack_dataset.py`.
+The Enterprise ATT&CK dataset is checked in at `backend/attack/enterprise_attack.json`. Regenerate it from MITRE's official STIX data with `python3 scripts/build_attack_dataset.py`. The command needs network access and overwrites this tracked file. Check `git diff --stat` afterwards.
 
 ## Documentation
 

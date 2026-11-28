@@ -19,7 +19,8 @@ _TACTIC_COLORS: dict[str, str] = {
     "execution": "#fd8d3c",
     "persistence": "#fdae6b",
     "privilege-escalation": "#fdd0a2",
-    "defense-evasion": "#c6dbef",
+    "stealth": "#c6dbef",
+    "defense-impairment": "#8c6bb1",
     "credential-access": "#e7969c",
     "discovery": "#9ecae1",
     "lateral-movement": "#a1d99b",
@@ -78,13 +79,14 @@ def generate_navigator_layer(
             }
         )
 
+    versions = {"navigator": "5.3.2", "layer": "4.5"}
+    attack_version = get_attack_version()
+    if attack_version is not None:
+        versions["attack"] = attack_version
+
     layer = {
         "name": f"CyberBRIEF — {report_topic}",
-        "versions": {
-            "attack": get_attack_version(),
-            "navigator": "5.3.2",
-            "layer": "4.5",
-        },
+        "versions": versions,
         "domain": "enterprise-attack",
         "description": f"Auto-generated ATT&CK layer for: {report_topic}",
         "filters": {

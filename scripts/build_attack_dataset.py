@@ -3,8 +3,12 @@
 
 from __future__ import annotations
 
+import http.client
 import json
+import os
+import re
 import sys
+import tempfile
 from pathlib import Path
 from urllib.request import Request, urlopen
 
@@ -16,7 +20,25 @@ OUTPUT_PATH = Path(__file__).resolve().parents[1] / "backend/attack/enterprise_a
 MIN_TECHNIQUES = 600
 
 
-def build_dataset(objects: list[dict]) -> dict:
+def _clean_description(description: str, limit: int = 400) -> str:
+    """Normalize citations and links, then stop at a complete sentence or word."""
+    first_paragraph = description.split("\n\n", 1)[0]
+    first_paragraph = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", first_paragraph)
+    first_paragraph = re.sub(r"\(Citation:[^)]*\)", "", first_paragraph)
+    text = re.sub(r"\s+", " ", first_paragraph).strip()
+    if len(text) <= limit:
+        return text
+
+    prefix = text[:limit]
+    sentence_ends = list(re.finditer(r"[.!?](?=\s|$)", prefix))
+    if sentence_ends:
+        return prefix[: sentence_ends[-1].end()].rstrip()
+
+    word_end = prefix.rfind(" ")
+    return prefix[:word_end].rstrip() if word_end >= 0 else prefix
+
+
+def build_dataset(objects: list[dict], *, min_techniques: int = MIN_TECHNIQUES) -> dict:
     collection = next(
         (
             item
@@ -40,7 +62,7 @@ def build_dataset(objects: list[dict]) -> dict:
             continue
         if item.get("revoked") or item.get("x_mitre_deprecated"):
             continue
-        if "enterprise-attack" not in item.get(" ಸಂಪ", item.get("x_mitre_domains", [])):
+        if "enterprise-attack" not in item.get("x_mitre_domains", []):
             continue
         external_id = next(
             (
@@ -59,7 +81,6 @@ def build_dataset(objects: list[dict]) -> dict:
             if phase.get("kill_chain_name") == "mitre-attack"
             and phase.get("phase_name") in tactic_names
         ]
-        description = item.get("description", "").split("\n\n", 1)[0][:400]
         url = next(
             (
                 ref.get("url")
@@ -75,16 +96,67 @@ def build_dataset(objects: list[dict]) -> dict:
                 "name": item.get("name", ""),
                 "tactic": phases[0] if phases else "",
                 "tactics": phases,
-                "description": description,
+                "description": _clean_description(item.get("description", "")),
                 "url": url,
             }
         )
     techniques.sort(key=lambda entry: entry["techniqueId"])
-    if len(techniques) < MIN_TECHNIQUES:
+    if len(techniques) < min_techniques:
         raise ValueError(
-            f"Refusing to write only {len(techniques)} techniques; expected at least {MIN_TECHNIQUES}"
+            f"Refusing to write only {len(techniques)} techniques; expected at least {min_techniques}"
         )
     return {"attackVersion": collection["x_mitre_version"], "techniques": techniques}
+
+
+def _validate_size(dataset: dict, output_path: Path, min_techniques: int = MIN_TECHNIQUES) -> None:
+    technique_count = len(dataset.get("techniques", []))
+    if technique_count < min_techniques:
+        raise ValueError(
+            f"Refusing to write only {technique_count} techniques; expected at least {min_techniques}"
+        )
+    if output_path.exists():
+        current = json.loads(output_path.read_text(encoding="utf-8"))
+        current_count = (
+            len(current.get("techniques", [])) if isinstance(current, dict) else len(current)
+        )
+        if current_count and technique_count < current_count * 0.8:
+            raise ValueError(
+                f"Refusing to replace {current_count} techniques with {technique_count}"
+            )
+
+
+def write_dataset_atomically(
+    dataset: dict,
+    output_path: Path = OUTPUT_PATH,
+    *,
+    min_techniques: int = MIN_TECHNIQUES,
+) -> None:
+    """Validate and atomically replace the generated JSON file."""
+    _validate_size(dataset, output_path, min_techniques)
+    temp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=output_path.parent,
+            prefix=f".{output_path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as temp_file:
+            temp_path = Path(temp_file.name)
+            json.dump(dataset, temp_file, ensure_ascii=False, indent=2)
+            temp_file.write("\n")
+            temp_file.flush()
+            os.fsync(temp_file.fileno())
+        os.replace(temp_path, output_path)
+        directory_fd = os.open(output_path.parent, os.O_RDONLY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    finally:
+        if temp_path is not None and temp_path.exists():
+            temp_path.unlink()
 
 
 def main() -> int:
@@ -93,16 +165,7 @@ def main() -> int:
         source = json.load(response)
 
     dataset = build_dataset(source.get("objects", []))
-    if OUTPUT_PATH.exists():
-        current = json.loads(OUTPUT_PATH.read_text(encoding="utf-8"))
-        current_count = len(current.get("techniques", [])) if isinstance(current, dict) else len(current)
-        if current_count and len(dataset["techniques"]) < current_count * 0.8:
-            raise ValueError(
-                f"Refusing to replace {current_count} techniques with {len(dataset['techniques'])}"
-            )
-    OUTPUT_PATH.write_text(
-        json.dumps(dataset, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
+    write_dataset_atomically(dataset)
     print(
         f"Wrote ATT&CK {dataset['attackVersion']} with "
         f"{len(dataset['techniques'])} techniques to {OUTPUT_PATH}"
@@ -113,6 +176,6 @@ def main() -> int:
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
-    except (OSError, ValueError, KeyError, json.JSONDecodeError) as error:
+    except (http.client.IncompleteRead, OSError, ValueError, KeyError, json.JSONDecodeError) as error:
         print(f"Failed to build ATT&CK dataset: {error}", file=sys.stderr)
         raise SystemExit(1)

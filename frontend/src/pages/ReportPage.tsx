@@ -26,7 +26,7 @@ const CONFIDENCE_TONES: Record<ConfidenceLevel, string> = {
   High: 'report-tone-green',
 };
 
-/** Ordered list of ATT&CK tactics for the mini matrix */
+/** ATT&CK v20.1 Enterprise matrix order */
 const TACTIC_ORDER = [
   'Reconnaissance',
   'Resource Development',
@@ -34,7 +34,8 @@ const TACTIC_ORDER = [
   'Execution',
   'Persistence',
   'Privilege Escalation',
-  'Defense Evasion',
+  'Stealth',
+  'Defense Impairment',
   'Credential Access',
   'Discovery',
   'Lateral Movement',
@@ -51,7 +52,8 @@ const TACTIC_COLORS: Record<string, string> = {
   'Execution': '#fd8d3c',
   'Persistence': '#fdae6b',
   'Privilege Escalation': '#fdd0a2',
-  'Defense Evasion': '#c6dbef',
+  'Stealth': '#c6dbef',
+  'Defense Impairment': '#8c6bb1',
   'Credential Access': '#e7969c',
   'Discovery': '#9ecae1',
   'Lateral Movement': '#a1d99b',
@@ -274,6 +276,10 @@ export const ReportPage: React.FC = () => {
   }
 
   const tacticGroups = groupByTactic(report.attackMapping);
+  const matrixTactics = [
+    ...TACTIC_ORDER,
+    ...Object.keys(tacticGroups).filter((tactic) => !TACTIC_ORDER.includes(tactic)).sort(),
+  ];
   const generatedAt = new Date(report.createdAt);
   const sourceCount = report.sources.length;
   const iocCount = report.iocs.length;
@@ -542,12 +548,12 @@ export const ReportPage: React.FC = () => {
               <div
                 className="grid gap-1"
                 style={{
-                  gridTemplateColumns: `repeat(${TACTIC_ORDER.length}, minmax(80px, 1fr))`,
-                  minWidth: `${TACTIC_ORDER.length * 90}px`,
+                  gridTemplateColumns: `repeat(${matrixTactics.length}, minmax(80px, 1fr))`,
+                  minWidth: `${matrixTactics.length * 90}px`,
                 }}
               >
                 {/* Tactic Headers */}
-                {TACTIC_ORDER.map((tactic) => (
+                {matrixTactics.map((tactic) => (
                   <div
                     key={`header-${tactic}`}
                     className="border-b pb-2 text-center text-[9px] font-bold uppercase tracking-wider"
@@ -559,7 +565,7 @@ export const ReportPage: React.FC = () => {
                 ))}
 
                 {/* Technique Cells */}
-                {TACTIC_ORDER.map((tactic) => {
+                {matrixTactics.map((tactic) => {
                   const techs = tacticGroups[tactic] ?? [];
                   return (
                     <div key={`col-${tactic}`} className="flex flex-col gap-1 pt-1">

@@ -65,27 +65,20 @@ def lookup_technique(query: str) -> list[AttackTechnique]:
     db = _load_db()
     query_upper = query.strip().upper()
     query_lower = query.strip().lower()
-    results: list[AttackTechnique] = []
+    if _TCODE_RE.fullmatch(query_upper):
+        return [
+            _entry_to_technique(entry)
+            for entry in db
+            if entry["techniqueId"].upper() == query_upper
+            or ("." not in query_upper and entry["techniqueId"].upper().startswith(f"{query_upper}."))
+        ]
 
-    for entry in db:
-        tid = entry["techniqueId"]
-        name = entry["name"]
-
-        # Exact T-code match
-        if query_upper == tid.upper():
-            results.append(_entry_to_technique(entry))
-            continue
-
-        # Partial T-code match (e.g. "T1059" matches "T1059.001")
-        if _TCODE_RE.match(query_upper) and tid.upper().startswith(query_upper):
-            results.append(_entry_to_technique(entry))
-            continue
-
-        # Keyword match in name or description
-        if query_lower in name.lower() or query_lower in entry.get("description", "").lower():
-            results.append(_entry_to_technique(entry))
-
-    return results
+    return [
+        _entry_to_technique(entry)
+        for entry in db
+        if query_lower in entry["name"].lower()
+        or query_lower in entry.get("description", "").lower()
+    ]
 
 
 def map_techniques_from_text(text: str) -> list[AttackTechnique]:
@@ -115,11 +108,17 @@ def map_techniques_from_text(text: str) -> list[AttackTechnique]:
         tid = entry["techniqueId"]
         if tid in found:
             continue
-        name_lower = entry["name"].lower()
-        # Require the full technique name to appear (case-insensitive)
-        # Skip very short names (< 6 chars) to avoid false positives
-        if len(name_lower) >= 6 and name_lower in text_lower:
-            found[tid] = _entry_to_technique(entry)
+        name = entry["name"]
+        name_lower = name.lower()
+        tactics = entry.get("tactics", [entry.get("tactic", "")])
+        if any(tactic in {"Reconnaissance", "Resource Development"} for tactic in tactics):
+            continue
+        # Three-word names avoid ambiguous ordinary phrases such as "cloud
+        # services"; boundaries also prevent matching "server" in "servers".
+        if len(name_lower) >= 6 and len(name.split()) >= 3:
+            name_pattern = re.compile(rf"\b{re.escape(name_lower)}\b", re.IGNORECASE)
+            if name_pattern.search(text_lower):
+                found[tid] = _entry_to_technique(entry)
 
     return list(found.values())
 
