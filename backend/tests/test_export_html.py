@@ -40,6 +40,7 @@ def test_html_serializes_report_text_as_escaped_text(synthetic_report: Report) -
     synthetic_report.sections[0].title = sample
     synthetic_report.sections[0].content = sample
     synthetic_report.sections[0].id = sample
+    synthetic_report.iocs[0].value = sample
     synthetic_report.iocs[0].context = sample
     synthetic_report.attack_mapping[0].evidence[0].quote = sample
 
@@ -50,6 +51,7 @@ def test_html_serializes_report_text_as_escaped_text(synthetic_report: Report) -
     assert f"<h2>{escaped}</h2>" in document
     assert f'id="{escaped}"' in document
     assert f'<div class="section-content">{escaped}</div>' in document
+    assert f'<span class="ioc-value">{escaped}</span>' in document
     assert f"<td>{escaped}</td>" in document
     assert f"&ldquo;{escaped}&rdquo;" in document
     assert "<example>" not in document
