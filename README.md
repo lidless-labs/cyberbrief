@@ -1,163 +1,84 @@
-<p align="center">
-  <img src="docs/assets/cyberbrief-social-preview.jpg" alt="cyberbrief banner" width="900">
-</p>
-
-<p align="center">
-  <a href="https://lidless.dev"><img src="docs/assets/marks/cyberbrief-circle.png" width="48" alt="Lidless Labs"></a>
-</p>
-<h1 align="center">CyberBRIEF</h1>
-
-<p align="center"><strong>AI-powered cyber threat intelligence research and reporting.</strong></p>
-
-<p align="center"><a href="https://lidless.dev/cyberbrief"><strong>Website</strong></a> &middot; <a href="#what-it-does">What it does</a> &middot; <a href="#install">Install</a></p>
-
-<p align="center">
-  <img src="https://shieldcn.dev/badge/React-18-61DAFB.svg?logo=react&logoColor=white" alt="React">
-  <img src="https://shieldcn.dev/badge/TypeScript-5-3178C6.svg?logo=typescript&logoColor=white" alt="TypeScript">
-  <img src="https://shieldcn.dev/badge/FastAPI-009688.svg?logo=fastapi&logoColor=white" alt="FastAPI">
-  <img src="https://shieldcn.dev/badge/Python-3.10+-3776AB.svg?logo=python&logoColor=white" alt="Python">
-  <img src="https://shieldcn.dev/badge/Tailwind_CSS-3-06B6D4.svg?logo=tailwindcss&logoColor=white" alt="Tailwind CSS">
-  <img src="https://shieldcn.dev/badge/Vite-5-646CFF.svg?logo=vite&logoColor=white" alt="Vite">
-  <img src="https://shieldcn.dev/badge/license-MIT-green.svg" alt="MIT License">
-</p>
+# CyberBRIEF
 
 ## What it does
 
-CyberBRIEF transforms raw threat data into executive-grade BLUF reports with MITRE ATT&CK mapping, IOC extraction, and academic citations. Three research tiers provide flexibility from free open-source intelligence to deep AI-powered research. Unlike a generic chatbot workflow, the app keeps report structure, TLP labels, citations, IOCs, and ATT&CK coverage in one exportable package.
+CyberBRIEF turns a threat topic or supplied URLs, pasted text, and PDFs into a threat intelligence report. The report opens with a Bottom Line Up Front (BLUF) assessment and includes confidence ratings, Traffic Light Protocol (TLP) markings, indicators of compromise, MITRE ATT&CK techniques, and Chicago Notes and Bibliography citations. Export the report as Markdown or HTML, or download its ATT&CK Navigator layer as JSON. Report history is stored in the browser.
 
-![CyberBRIEF](docs/screenshots/dashboard.png)
+This README describes the current source on `main`. The latest tagged release is `v0.1.0`.
 
----
+## Run locally
 
-## Features
-
-- **Three Research Tiers** - Free (Brave + Gemini), Standard (Perplexity Sonar), Deep (Perplexity Deep Research)
-- **Flexible Source Input** - URLs, raw text, or PDFs fed directly into synthesis
-- **BLUF Executive Summaries** - Bottom-Line-Up-Front format for instant clarity
-- **MITRE ATT&CK Mapping** - Automatic technique identification with Navigator layer export
-- **IOC Extraction** - IPs, domains, file hashes, CVEs, and URLs automatically parsed
-- **Academic Citations** - Chicago Notes-Bibliography format
-- **Threat Actor Profiling** - Rich profiles with confidence assessments
-- **Export Options** - Markdown and HTML report export
-- **TLP Banners** - Traffic Light Protocol classification for every report
-- **5 Theme Variants** - Visual themes for different presentation contexts
-
----
-
-## Install
+Use Python 3.12 and Node.js 20, the versions used in CI. From the repository root, start the FastAPI backend in one terminal.
 
 ```bash
-git clone https://github.com/solomonneas/cyberbrief.git
-cd cyberbrief
-
 python3 -m venv .venv
 . .venv/bin/activate
-pip install -r backend/requirements.txt
-(cd backend && uvicorn main:app --reload --host 0.0.0.0 --port 8000) &
-
-cd frontend && npm install && npm run dev
+python -m pip install -r backend/requirements.txt
+cd backend
+uvicorn main:app --reload --port 8000
 ```
 
-Frontend: **http://localhost:5188**
-Backend: **http://localhost:8000**
+From the repository root in a second terminal, start the React 18 frontend. It uses TypeScript, Tailwind CSS, Zustand, and Vite.
 
----
-
-## Tech stack
-
-| Layer | Technology | Purpose |
-|-------|-----------|---------|
-| **Frontend** | React 18 | Interactive UI |
-| **Language** | TypeScript 5 | Type safety |
-| **Styling** | Tailwind CSS 3 | Utility-first CSS |
-| **State** | Zustand | Global state management |
-| **Bundler** | Vite 5 | Dev server with API proxy |
-| **Backend** | FastAPI | Async REST API |
-| **AI** | Gemini Flash | Report synthesis (free tier) |
-| **Search** | Brave Search API | Open-source intelligence (free tier) |
-| **Deep Research** | Perplexity API | Standard and deep research tiers |
-| **Storage** | SQLite | Report persistence |
-
----
-
-## Research tiers
-
-| Tier | Sources | AI Model | Use Case |
-|------|---------|----------|----------|
-| **Free** | Brave Search | Gemini Flash | Quick lookups, no API cost |
-| **Standard** | Perplexity Sonar | Sonar | Deeper research with citations |
-| **Deep** | Perplexity Deep Research | Deep Research | Comprehensive multi-source analysis |
-
----
-
-## Project structure
-
-```text
-cyberbrief/
-├── backend/
-│   ├── main.py                # FastAPI entry point
-│   ├── models.py              # Pydantic models
-│   ├── research/              # Research tier implementations
-│   ├── report/                # Report generation
-│   ├── attack/                # MITRE ATT&CK mapping
-│   ├── export/                # Export handlers (MD, HTML)
-│   └── requirements.txt
-├── frontend/
-│   ├── src/
-│   │   ├── api/               # Backend API client
-│   │   ├── components/        # UI components
-│   │   ├── context/           # React context providers
-│   │   ├── hooks/             # Custom hooks
-│   │   ├── pages/             # Page views
-│   │   ├── stores/            # Zustand state
-│   │   ├── types/             # TypeScript interfaces
-│   │   └── variants/          # 5 theme variants
-│   ├── vite.config.ts
-│   └── package.json
-├── docs/
-│   ├── ARCHITECTURE.md
-│   ├── CONFIGURATION.md
-│   └── assets/
-├── Dockerfile
-├── railway.json               # Railway deployment config
-└── fly.toml                   # Fly.io deployment config
+```bash
+cd frontend
+npm ci
+npm run dev
 ```
 
----
+Open the local URL printed by Vite. By default it listens on port 5188 and proxies `/api` to the backend on port 8000.
 
-## Deployment
+## Configure
 
-CyberBRIEF includes deployment configs for Railway and Fly.io:
+Supply provider keys in the app's Settings page or set the corresponding environment variables before starting the backend. Settings keys take precedence for requests that include them.
 
-- **Railway**: `railway.json` with auto-deploy
-- **Fly.io**: `fly.toml` with Dockerfile
-- **Docker**: `Dockerfile` for containerized deployment
+| Research mode | Provider and key |
+| --- | --- |
+| Topic, Free | Perplexity Sonar with `PERPLEXITY_API_KEY` when available. Otherwise, Brave Search with `BRAVE_API_KEY` and Gemini Flash with `GEMINI_API_KEY`. |
+| Topic, Standard | Perplexity Sonar with `PERPLEXITY_API_KEY`. |
+| Topic, Deep | Perplexity Deep Research with `PERPLEXITY_API_KEY`. |
+| Supplied sources | Perplexity Sonar with `PERPLEXITY_API_KEY` when available, or Gemini Flash with `GEMINI_API_KEY`. |
 
-See [CONFIGURATION.md](docs/CONFIGURATION.md) for environment variables and API key setup.
+The backend can start without provider keys. Each research mode needs the keys for its provider path. For deployments, `CORS_ORIGINS` sets comma-separated allowed origins. `RATE_LIMIT_PER_HOUR` and `RATE_LIMIT_PER_DAY` default to 3 and 5 research requests per client. The container entry points read `PORT` for the listen port and `FORWARDED_ALLOW_IPS` for trusted proxy peers.
 
----
+## Deploy
 
-## ATT&CK dataset
+| Target | Repository configuration |
+| --- | --- |
+| Docker | [Dockerfile](Dockerfile) builds the frontend and bundles it with FastAPI in one image. |
+| Railway | [railway.json](railway.json) uses the bundled image and checks `/api/health`. |
+| Render | [render.yaml](render.yaml) uses the bundled image and checks `/api/health`. |
+| Fly.io | [fly.toml](fly.toml) uses the bundled image and checks `/api/health`. |
+| Firebase Hosting and Cloud Run | [firebase.json](firebase.json) serves the frontend build and forwards `/api/**` to the backend built with [Dockerfile.cloudrun](Dockerfile.cloudrun). |
 
-The Enterprise ATT&CK dataset is checked in at `backend/attack/enterprise_attack.json`. Regenerate it from MITRE's official STIX data with `python3 scripts/build_attack_dataset.py`. The command needs network access and overwrites this tracked file. Check `git diff --stat` afterwards.
+See the [deployment guide](DEPLOYMENT.md) for platform-specific steps and proxy settings.
 
-## Documentation
+## How it works
 
-| Document | Purpose |
-|----------|---------|
-| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Tech stack, data flow, tier mechanics, frontend/backend split |
-| [CONFIGURATION.md](docs/CONFIGURATION.md) | Environment variables, API key setup, port configuration |
+```mermaid
+flowchart LR
+    Topic["Topic and research tier"] --> Search["Provider search and synthesis"]
+    Sources["URLs, text, or PDFs"] --> Extract["Fetch or extract source text"]
+    Extract --> Synthesize["Synthesize supplied sources"]
+    Search --> Bundle["Research bundle"]
+    Synthesize --> Bundle
+    Bundle --> Generate["Assemble BLUF, citations, IOCs, and ATT&CK mapping"]
+    Generate --> Report["Structured report"]
+```
 
----
+The browser makes a research request and passes the returned bundle to `/api/report/generate`. Source research records skipped inputs in the bundle. [Browser flow](frontend/src/pages/HomePage.tsx), [API routes](backend/main.py), [research engine](backend/research/engine.py), [source extraction](backend/research/sources.py).
 
-## License
+The report generator validates technique IDs against the bundled Enterprise ATT&CK dataset. It builds the BLUF assessment, full and shortened notes, and bibliography from the research bundle. [Report generator](backend/report/generator.py), [BLUF style guide](BLUF_STYLE_GUIDE.md), [citation style guide](CITATION_STYLE.md).
 
-MIT. See [LICENSE](LICENSE) for details.
+## Development
 
----
+Run the same commands as CI from the repository root.
 
-<p align="center"><a href="https://lidless.dev">Part of <strong>Lidless Labs</strong></a> &middot; the eye does not close</p>
+```bash
+scripts/verify frontend
+scripts/verify backend
+```
 
-<p align="center"><sub><strong>Threat Intelligence & OSINT:</strong> <a href="https://github.com/lidless-labs/intel-workbench">intel-workbench</a> &middot; <a href="https://github.com/lidless-labs/maltego-mcp">maltego-mcp</a> &middot; <a href="https://github.com/lidless-labs/vervet">vervet</a></sub></p>
+The frontend check installs from the lockfile with `npm ci` and runs `npm run build` (Vite). The backend check creates a temporary virtual environment, installs the development requirements, compiles and imports the modules, and runs pytest. GitHub Actions runs both jobs on pull requests and pushes to `main`. [CI workflow](.github/workflows/ci.yml), [verification script](scripts/verify).
 
-<p align="center"><sub><a href="https://lidless.dev">All tools</a> &middot; <a href="https://github.com/lidless-labs">Lidless Labs on GitHub</a></sub></p>
+CyberBRIEF is licensed under the [MIT License](LICENSE).
