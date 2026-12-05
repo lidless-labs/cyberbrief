@@ -1,0 +1,11 @@
+# CyberBRIEF
+
+> CyberBRIEF is a self-hosted AI threat intelligence briefing tool from Lidless Labs.
+
+CyberBRIEF turns a threat topic, URLs, pasted text, or PDFs into a Bottom Line Up Front (BLUF) report. It maps techniques to MITRE ATT&CK and extracts indicators of compromise (IOCs) from sources. Reports can be exported as Markdown or HTML.
+
+## Project links
+
+- [GitHub repository](https://github.com/lidless-labs/cyberbrief)
+- [README and setup](https://raw.githubusercontent.com/lidless-labs/cyberbrief/main/README.md)
+- [Lidless Labs catalog entry](https://lidless.dev/cyberbrief)
