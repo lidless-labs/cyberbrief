@@ -70,6 +70,36 @@ The browser makes a research request and passes the returned bundle to `/api/rep
 
 The report generator validates technique IDs against the bundled Enterprise ATT&CK dataset. It builds the BLUF assessment, full and shortened notes, and bibliography from the research bundle. [Report generator](backend/report/generator.py), [BLUF style guide](BLUF_STYLE_GUIDE.md), [citation style guide](CITATION_STYLE.md).
 
+## Why not generic LLM chat summaries or manual CTI newsletters?
+
+| Approach | BLUF structure | MITRE ATT&CK & IOC extraction | Repeatable exports |
+| --- | --- | --- | --- |
+| **CyberBRIEF** | Enforced Bottom-Line-Up-Front intelligence style guide | Built-in ATT&CK mapping and structured IOC extraction | Markdown and HTML export |
+| Ad-hoc ChatGPT / Claude prompts | Drift between runs | Inconsistent formatting | Copy-paste per report |
+| Commercial CTI feeds | Vendor-written | Fixed scope | Subscription-gated |
+
+Use commercial CTI feeds for proprietary telemetry. Use CyberBRIEF when you want a self-hosted web tool that turns raw advisories, URLs, and PDFs into consistent BLUF briefings with ATT&CK mapping and extracted IOCs.
+
+## FAQ
+
+**Can I self-host CyberBRIEF on my own machine or container?**
+Yes. It ships with Docker, Fly.io, Render, and Railway deployment configs alongside local dev scripts.
+
+**What formats can CyberBRIEF export?**
+Clean Markdown and HTML briefings ready for Slack, email, wikis, or incident tickets.
+
+**Does CyberBRIEF pair with structured analytic techniques?**
+Yes. Pair CyberBRIEF briefings with [intel-workbench](https://github.com/lidless-labs/intel-workbench) for ACH matrices and [mitre-mcp](https://github.com/lidless-labs/mitre-mcp) for local ATT&CK lookups.
+
+## Part of Lidless Labs
+
+`cyberbrief` is maintained by [Lidless Labs](https://lidless.dev) ([GitHub](https://github.com/lidless-labs)). Related CTI and SOC tools:
+
+- [intel-workbench](https://github.com/lidless-labs/intel-workbench) - offline-first browser ACH workbench with ATT&CK tagging and ICD 203 scoring
+- [mitre-mcp](https://github.com/lidless-labs/mitre-mcp) - local MITRE ATT&CK MCP server and CLI
+- [misp-mcp](https://github.com/lidless-labs/misp-mcp) - MISP threat intelligence search and IOC correlation over MCP
+- [maltego-mcp](https://github.com/lidless-labs/maltego-mcp) - Maltego `.mtgx` graph authoring and OSINT lookups over MCP
+
 ## Development
 
 Run the same commands as CI from the repository root.
