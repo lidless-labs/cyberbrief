@@ -4,7 +4,7 @@
 # ============================================================================
 
 # --- Stage 1: Build frontend ---
-FROM node:20-alpine AS frontend-build
+FROM node:25-alpine AS frontend-build
 
 WORKDIR /build
 COPY frontend/package.json frontend/package-lock.json ./
@@ -13,7 +13,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # --- Stage 2: Production runtime ---
-FROM python:3.12-slim AS runtime
+FROM python:3.13-slim AS runtime
 
 WORKDIR /app
 
